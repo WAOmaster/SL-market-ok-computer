@@ -86,3 +86,12 @@ jobs:
           git add scanner/data/barcodes.json
           git commit -m "data: barcode table refreshed (${{ steps.mode.outputs.kind }}, ${COUNT} products)"
           git push
+      - name: Sentry check-in
+        if: always()
+        env:
+          DSN: ${{ secrets.SENTRY_CRON_DSN }}
+          STATUS: ${{ job.status == 'success' && 'ok' || 'error' }}
+        run: |
+          [ -z "$DSN" ] && exit 0
+          K=${DSN#https://}; K=${K%%@*}; H=${DSN#*@}; H=${H%%/*}; P=${DSN##*/}
+          curl -fsS --max-time 15 -X POST "https://$H/api/$P/cron/sl-market-barcodes/$K/" -H 'Content-Type: application/json'             -d '{"status":"'"$STATUS"'","monitor_config":{"schedule":{"type":"crontab","value":"20 1 * * *"},"checkin_margin":60,"max_runtime":60,"failure_issue_threshold":1,"timezone":"UTC"}}' || true
